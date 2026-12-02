@@ -266,17 +266,23 @@
 
   // ============ AUTH ============
   async function loginWithGoogle() {
-    try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: { redirectTo: window.location.origin + window.location.pathname }
-      });
-      if (error) throw error;
+  try {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin + window.location.pathname,
+        queryParams: {
+          access_type: 'offline',
+          prompt: 'consent'
+        }
+      }
+    });
+    if (error) throw error;
     } catch (err) {
       const el = document.getElementById('loginError');
       el.textContent = '❌ ' + err.message;
       el.classList.remove('hidden');
-      console.error(err);
+      console.error('Error en login:', err);
     }
   }
 
