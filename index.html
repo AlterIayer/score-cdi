@@ -241,38 +241,60 @@
   </div>
 
   <script>
-    // ============ CONFIGURACIÓN ============
-    const SUPABASE_URL = 'https://kaiqkbvmodayfoddecnj.supabase.co';
-    const SUPABASE_KEY = 'sb_publishable__mcXmt9guWRtzP-VoQhruA_o_i63d8p';
-    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  // ============ CONFIGURACIÓN ============
+  const SUPABASE_URL = 'https://kaiqkbvmodayfoddecnj.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable__mcXmt9guWRtzP-VoQhruA_o_i63d8p';
 
-    let currentUser = null;
-    let currentTorneoId = null;
-
-    // ============ AUTH ============
-    async function loginWithGoogle() {
-      try {
-        const { error } = await supabase.auth.signInWithOAuth({ provider: 'google' });
-        if (error) throw error;
-      } catch (err) {
-        document.getElementById('loginError').textContent = err.message;
-        document.getElementById('loginError').classList.remove('hidden');
-      }
+  // ============ VERIFICAR CARGA DE SUPABASE ============
+  let supabase = null;
+  try {
+    if (typeof window.supabase === 'undefined') {
+      throw new Error('La librería de Supabase NO se cargó. Revisa tu conexión o desactiva bloqueadores de anuncios.');
     }
+    supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    console.log('✅ Supabase inicializado correctamente');
+  } catch (err) {
+    console.error('❌ Error fatal al cargar Supabase:', err);
+    document.getElementById('loginError').textContent = '⚠️ ' + err.message;
+    document.getElementById('loginError').classList.remove('hidden');
+    // Detener todo el script para no generar errores en cascada
+    throw err;
+  }
 
-    async function logout() {
-      await supabase.auth.signOut();
-      location.reload();
+  let currentUser = null;
+  let currentTorneoId = null;
+
+  // ============ AUTH ============
+  async function loginWithGoogle() {
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.origin + window.location.pathname }
+      });
+      if (error) throw error;
+    } catch (err) {
+      const el = document.getElementById('loginError');
+      el.textContent = '❌ ' + err.message;
+      el.classList.remove('hidden');
+      console.error(err);
     }
+  }
 
-    async function checkSession() {
+  async function logout() {
+    await supabase.auth.signOut();
+    location.reload();
+  }
+
+  async function checkSession() {
+    try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { showLogin(); return; }
       currentUser = session.user;
-      const { data: perfil } = await supabase.from('perfiles').select('*').eq('id', currentUser.id).single();
-      if (!perfil || !perfil.activo) {
-        document.getElementById('loginError').textContent = '⚠️ Tu cuenta no está autorizada. Contacta al admin.';
-        document.getElementById('loginError').classList.remove('hidden');
+      const { data: perfil, error } = await supabase.from('perfiles').select('*').eq('id', currentUser.id).single();
+      if (error || !perfil || !perfil.activo) {
+        const el = document.getElementById('loginError');
+        el.textContent = '⚠️ Tu cuenta no está autorizada. Contacta al admin.';
+        el.classList.remove('hidden');
         showLogin();
         return;
       }
@@ -280,240 +302,256 @@
       document.getElementById('userRol').textContent = perfil.rol;
       showApp();
       loadAll();
+    } catch (err) {
+      console.error('Error en checkSession:', err);
+      showLogin();
     }
+  }
 
-    supabase.auth.onAuthStateChange((event, session) => {
-      if (session) checkSession();
-      else showLogin();
-    });
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (session) checkSession(); else showLogin();
+  });
 
-    function showLogin() {
-      document.getElementById('loginView').classList.remove('hidden');
-      document.getElementById('appView').classList.add('hidden');
-    }
-    function showApp() {
-      document.getElementById('loginView').classList.add('hidden');
-      document.getElementById('appView').classList.remove('hidden');
-    }
+  function showLogin() {
+    document.getElementById('loginView').classList.remove('hidden');
+    document.getElementById('appView').classList.add('hidden');
+  }
+  function showApp() {
+    document.getElementById('loginView').classList.add('hidden');
+    document.getElementById('appView').classList.remove('hidden');
+  }
 
-    // ============ TOAST ============
-    function toast(msg, type = 'success') {
-      const colors = { success: 'bg-emerald-500', error: 'bg-red-500', warning: 'bg-amber-500' };
-      const div = document.createElement('div');
-      div.className = `toast ${colors[type]} text-white px-4 py-3 rounded-lg shadow-lg`;
-      div.textContent = msg;
-      document.getElementById('toastContainer').appendChild(div);
-      setTimeout(() => div.remove(), 3500);
-    }
+  // ============ TOAST ============
+  function toast(msg, type = 'success') {
+    const colors = { success: 'bg-emerald-500', error: 'bg-red-500', warning: 'bg-amber-500' };
+    const div = document.createElement('div');
+    div.className = `toast ${colors[type]} text-white px-4 py-3 rounded-lg shadow-lg`;
+    div.textContent = msg;
+    document.getElementById('toastContainer').appendChild(div);
+    setTimeout(() => div.remove(), 3500);
+  }
 
-    // ============ TABS ============
-    function showTab(name) {
-      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-      document.querySelectorAll('.tab-btn').forEach(el => { el.classList.remove('active', 'border-emerald-500', 'text-emerald-600'); el.classList.add('border-transparent', 'text-slate-600'); });
-      document.getElementById('tab-' + name).classList.remove('hidden');
-      const btn = document.querySelector(`[data-tab="${name}"]`);
-      btn.classList.add('active', 'border-emerald-500', 'text-emerald-600');
-      btn.classList.remove('border-transparent', 'text-slate-600');
-    }
+  // ============ TABS ============
+  function showTab(name) {
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+    document.querySelectorAll('.tab-btn').forEach(el => { el.classList.remove('active','border-emerald-500','text-emerald-600'); el.classList.add('border-transparent','text-slate-600'); });
+    document.getElementById('tab-' + name).classList.remove('hidden');
+    const btn = document.querySelector(`[data-tab="${name}"]`);
+    if (btn) { btn.classList.add('active','border-emerald-500','text-emerald-600'); btn.classList.remove('border-transparent','text-slate-600'); }
+  }
 
-    // ============ CARGA DE DATOS ============
-    async function loadAll() { await Promise.all([loadClusters(), loadFacilitadores(), loadCDIs(), loadEquipos(), loadTorneos()]); }
+  // ============ CARGA DE DATOS ============
+  async function loadAll() { await Promise.all([loadClusters(), loadFacilitadores(), loadCDIs(), loadEquipos(), loadTorneos()]); }
 
-    async function loadClusters() {
-      const { data } = await supabase.from('clusters').select('*').order('id');
-      document.getElementById('clustersBody').innerHTML = data.map(c => `
-        <tr class="hover:bg-slate-50"><td class="px-4 py-3 text-sm">${c.id}</td><td class="px-4 py-3 font-medium">${c.nombre}</td><td class="px-4 py-3"><span class="bg-slate-200 px-2 py-1 rounded text-xs">${c.zona}</span></td><td class="px-4 py-3 text-right"><button onclick="del('clusters',${c.id},loadClusters)" class="text-red-600 hover:text-red-800 text-sm">🗑️</button></td></tr>
-      `).join('') || '<tr><td colspan="4" class="text-center py-8 text-slate-400">Sin datos</td></tr>';
-      const opts = data.map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
-      document.getElementById('facilitadorCluster').innerHTML = '<option value="">Cluster...</option>' + opts;
-      document.getElementById('cdiCluster').innerHTML = '<option value="">Cluster...</option>' + opts;
-      document.getElementById('torneoClustersCheckboxes').innerHTML = data.map(c => `<label class="flex items-center gap-1 text-sm"><input type="checkbox" value="${c.id}" class="cluster-check"> ${c.nombre}</label>`).join('');
-    }
+  async function loadClusters() {
+    const { data, error } = await supabase.from('clusters').select('*').order('id');
+    if (error) { toast('❌ ' + error.message, 'error'); return; }
+    document.getElementById('clustersBody').innerHTML = data.map(c => `
+      <tr class="hover:bg-slate-50"><td class="px-4 py-3 text-sm">${c.id}</td><td class="px-4 py-3 font-medium">${c.nombre}</td><td class="px-4 py-3"><span class="bg-slate-200 px-2 py-1 rounded text-xs">${c.zona}</span></td><td class="px-4 py-3 text-right"><button onclick="del('clusters',${c.id},loadClusters)" class="text-red-600 hover:text-red-800 text-sm">🗑️</button></td></tr>
+    `).join('') || '<tr><td colspan="4" class="text-center py-8 text-slate-400">Sin datos</td></tr>';
+    const opts = data.map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
+    document.getElementById('facilitadorCluster').innerHTML = '<option value="">Cluster...</option>' + opts;
+    document.getElementById('cdiCluster').innerHTML = '<option value="">Cluster...</option>' + opts;
+    document.getElementById('torneoClustersCheckboxes').innerHTML = data.map(c => `<label class="flex items-center gap-1 text-sm"><input type="checkbox" value="${c.id}" class="cluster-check"> ${c.nombre}</label>`).join('');
+  }
 
-    async function loadFacilitadores() {
-      const { data } = await supabase.from('facilitadores').select('*, clusters(nombre)').order('id');
-      document.getElementById('facilitadoresBody').innerHTML = data.map(f => `
-        <tr class="hover:bg-slate-50"><td class="px-4 py-3 text-sm">${f.id}</td><td class="px-4 py-3 font-medium">${f.nombre}</td><td class="px-4 py-3 text-sm">${f.telefono||'-'}</td><td class="px-4 py-3 text-sm">${f.email||'-'}</td><td class="px-4 py-3"><span class="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs">${f.clusters?.nombre||'-'}</span></td><td class="px-4 py-3 text-right"><button onclick="del('facilitadores',${f.id},loadFacilitadores)" class="text-red-600 text-sm">🗑️</button></td></tr>
-      `).join('') || '<tr><td colspan="6" class="text-center py-8 text-slate-400">Sin datos</td></tr>';
-      const opts = data.map(f => `<option value="${f.id}">${f.nombre}</option>`).join('');
-      document.getElementById('cdiFacilitador').innerHTML = '<option value="">Facilitador...</option>' + opts;
-    }
+  async function loadFacilitadores() {
+    const { data } = await supabase.from('facilitadores').select('*, clusters(nombre)').order('id');
+    document.getElementById('facilitadoresBody').innerHTML = data.map(f => `
+      <tr class="hover:bg-slate-50"><td class="px-4 py-3 text-sm">${f.id}</td><td class="px-4 py-3 font-medium">${f.nombre}</td><td class="px-4 py-3 text-sm">${f.telefono||'-'}</td><td class="px-4 py-3 text-sm">${f.email||'-'}</td><td class="px-4 py-3"><span class="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs">${f.clusters?.nombre||'-'}</span></td><td class="px-4 py-3 text-right"><button onclick="del('facilitadores',${f.id},loadFacilitadores)" class="text-red-600 text-sm">🗑️</button></td></tr>
+    `).join('') || '<tr><td colspan="6" class="text-center py-8 text-slate-400">Sin datos</td></tr>';
+    const opts = data.map(f => `<option value="${f.id}">${f.nombre}</option>`).join('');
+    document.getElementById('cdiFacilitador').innerHTML = '<option value="">Facilitador...</option>' + opts;
+  }
 
-    async function loadCDIs() {
-      const { data } = await supabase.from('cdi').select('*, clusters(nombre), facilitadores(nombre)').order('id');
-      document.getElementById('cdiBody').innerHTML = data.map(c => `
-        <tr class="hover:bg-slate-50"><td class="px-4 py-3 text-sm">${c.id}</td><td class="px-4 py-3 font-medium">${c.nombre_iglesia}</td><td class="px-4 py-3 text-sm">${c.ciudad||'-'}</td><td class="px-4 py-3 text-sm">${c.clusters?.nombre||'-'}</td><td class="px-4 py-3 text-sm">${c.facilitadores?.nombre||'-'}</td><td class="px-4 py-3 text-right"><button onclick="del('cdi',${c.id},loadCDIs)" class="text-red-600 text-sm">🗑️</button></td></tr>
-      `).join('') || '<tr><td colspan="6" class="text-center py-8 text-slate-400">Sin datos</td></tr>';
-      const opts = data.map(c => `<option value="${c.id}">${c.nombre_iglesia}</option>`).join('');
-      document.getElementById('equipoCDI').innerHTML = '<option value="">CDI...</option>' + opts;
-    }
+  async function loadCDIs() {
+    const { data } = await supabase.from('cdi').select('*, clusters(nombre), facilitadores(nombre)').order('id');
+    document.getElementById('cdiBody').innerHTML = data.map(c => `
+      <tr class="hover:bg-slate-50"><td class="px-4 py-3 text-sm">${c.id}</td><td class="px-4 py-3 font-medium">${c.nombre_iglesia}</td><td class="px-4 py-3 text-sm">${c.ciudad||'-'}</td><td class="px-4 py-3 text-sm">${c.clusters?.nombre||'-'}</td><td class="px-4 py-3 text-sm">${c.facilitadores?.nombre||'-'}</td><td class="px-4 py-3 text-right"><button onclick="del('cdi',${c.id},loadCDIs)" class="text-red-600 text-sm">🗑️</button></td></tr>
+    `).join('') || '<tr><td colspan="6" class="text-center py-8 text-slate-400">Sin datos</td></tr>';
+    const opts = data.map(c => `<option value="${c.id}">${c.nombre_iglesia}</option>`).join('');
+    document.getElementById('equipoCDI').innerHTML = '<option value="">CDI...</option>' + opts;
+  }
 
-    async function loadEquipos() {
-      const { data } = await supabase.from('equipos').select('*, cdi(nombre_iglesia)').order('id');
-      document.getElementById('equiposBody').innerHTML = data.map(e => `
-        <tr class="hover:bg-slate-50"><td class="px-4 py-3 text-sm">${e.id}</td><td class="px-4 py-3 font-medium">${e.nombre_equipo}</td><td class="px-4 py-3 text-sm">${e.cdi?.nombre_iglesia||'-'}</td><td class="px-4 py-3"><span class="bg-purple-100 text-purple-800 px-2 py-1 rounded text-xs">${e.categoria}</span></td><td class="px-4 py-3 text-sm">${e.genero}</td><td class="px-4 py-3 text-sm">${e.tipo_equipo}</td><td class="px-4 py-3 text-right"><button onclick="del('equipos',${e.id},loadEquipos)" class="text-red-600 text-sm">🗑️</button></td></tr>
-      `).join('') || '<tr><td colspan="7" class="text-center py-8 text-slate-400">Sin datos</td></tr>';
-    }
+  async function loadEquipos() {
+    const { data } = await supabase.from('equipos').select('*, cdi(nombre_iglesia)').order('id');
+    document.getElementById('equiposBody').innerHTML = data.map(e => `
+      <tr class="hover:bg-slate-50"><td class="px-4 py-3 text-sm">${e.id}</td><td class="px-4 py-3 font-medium">${e.nombre_equipo}</td><td class="px-4 py-3 text-sm">${e.cdi?.nombre_iglesia||'-'}</td><td class="px-4 py-3"><span class="bg-purple-100 text-purple-800 px-2 py-1 rounded text-xs">${e.categoria}</span></td><td class="px-4 py-3 text-sm">${e.genero}</td><td class="px-4 py-3 text-sm">${e.tipo_equipo}</td><td class="px-4 py-3 text-right"><button onclick="del('equipos',${e.id},loadEquipos)" class="text-red-600 text-sm">🗑️</button></td></tr>
+    `).join('') || '<tr><td colspan="7" class="text-center py-8 text-slate-400">Sin datos</td></tr>';
+  }
 
-    async function loadTorneos() {
-      const { data } = await supabase.from('torneos').select('*').order('id');
-      document.getElementById('torneosBody').innerHTML = data.map(t => {
-        const estadoColor = { Activo: 'bg-emerald-100 text-emerald-800', Cerrado: 'bg-red-100 text-red-800', Borrador: 'bg-amber-100 text-amber-800' }[t.estado];
-        return `<tr class="hover:bg-slate-50"><td class="px-4 py-3 text-sm">${t.id}</td><td class="px-4 py-3 font-medium">${t.nombre}</td><td class="px-4 py-3 text-sm">${t.tipo}</td><td class="px-4 py-3 text-sm">${t.formato}</td><td class="px-4 py-3"><span class="${estadoColor} px-2 py-1 rounded text-xs font-bold">${t.estado}</span></td><td class="px-4 py-3 text-right"><button onclick="abrirModal(${t.id},'${t.nombre.replace(/'/g,"\\'")}')" class="bg-emerald-600 text-white px-3 py-1 rounded text-xs mr-2">⚙️ Abrir</button><button onclick="del('torneos',${t.id},loadTorneos)" class="text-red-600 text-sm">🗑️</button></td></tr>`;
-      }).join('') || '<tr><td colspan="6" class="text-center py-8 text-slate-400">Sin torneos</td></tr>';
-    }
+  async function loadTorneos() {
+    const { data } = await supabase.from('torneos').select('*').order('id');
+    document.getElementById('torneosBody').innerHTML = data.map(t => {
+      const estadoColor = { Activo: 'bg-emerald-100 text-emerald-800', Cerrado: 'bg-red-100 text-red-800', Borrador: 'bg-amber-100 text-amber-800' }[t.estado] || 'bg-slate-100';
+      return `<tr class="hover:bg-slate-50"><td class="px-4 py-3 text-sm">${t.id}</td><td class="px-4 py-3 font-medium">${t.nombre}</td><td class="px-4 py-3 text-sm">${t.tipo}</td><td class="px-4 py-3 text-sm">${t.formato}</td><td class="px-4 py-3"><span class="${estadoColor} px-2 py-1 rounded text-xs font-bold">${t.estado}</span></td><td class="px-4 py-3 text-right"><button onclick="abrirModal(${t.id},'${t.nombre.replace(/'/g,"\\'")}')" class="bg-emerald-600 text-white px-3 py-1 rounded text-xs mr-2">⚙️ Abrir</button><button onclick="del('torneos',${t.id},loadTorneos)" class="text-red-600 text-sm">🗑️</button></td></tr>`;
+    }).join('') || '<tr><td colspan="6" class="text-center py-8 text-slate-400">Sin torneos</td></tr>';
+  }
 
-    // ============ CRUD ============
-    async function del(table, id, reloadFn) {
-      if (!confirm('¿Eliminar este registro?')) return;
-      const { error } = await supabase.from(table).delete().eq('id', id);
-      if (error) toast('❌ ' + error.message, 'error');
-      else { toast('✅ Eliminado'); reloadFn(); }
-    }
+  // ============ CRUD ============
+  async function del(table, id, reloadFn) {
+    if (!confirm('¿Eliminar este registro?')) return;
+    const { error } = await supabase.from(table).delete().eq('id', id);
+    if (error) toast('❌ ' + error.message, 'error');
+    else { toast('✅ Eliminado'); reloadFn(); }
+  }
 
-    document.getElementById('clusterForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      const { error } = await supabase.from('clusters').insert([{ nombre: clusterNombre.value, zona: clusterZona.value }]);
-      if (error) toast('❌ ' + error.message, 'error'); else { toast('✅ Guardado'); e.target.reset(); loadClusters(); }
-    });
+  document.getElementById('clusterForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const { error } = await supabase.from('clusters').insert([{ nombre: document.getElementById('clusterNombre').value, zona: document.getElementById('clusterZona').value }]);
+    if (error) toast('❌ ' + error.message, 'error'); else { toast('✅ Guardado'); e.target.reset(); loadClusters(); }
+  });
 
-    document.getElementById('facilitadorForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      const { error } = await supabase.from('facilitadores').insert([{ nombre: facilitadorNombre.value, telefono: facilitadorTelefono.value, email: facilitadorEmail.value, cluster_id: parseInt(facilitadorCluster.value) }]);
-      if (error) toast('❌ ' + error.message, 'error'); else { toast('✅ Guardado'); e.target.reset(); loadFacilitadores(); }
-    });
+  document.getElementById('facilitadorForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const { error } = await supabase.from('facilitadores').insert([{ nombre: document.getElementById('facilitadorNombre').value, telefono: document.getElementById('facilitadorTelefono').value, email: document.getElementById('facilitadorEmail').value, cluster_id: parseInt(document.getElementById('facilitadorCluster').value) }]);
+    if (error) toast('❌ ' + error.message, 'error'); else { toast('✅ Guardado'); e.target.reset(); loadFacilitadores(); }
+  });
 
-    document.getElementById('cdiForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      const { error } = await supabase.from('cdi').insert([{ nombre_iglesia: cdiNombre.value, direccion: cdiDireccion.value, ciudad: cdiCiudad.value, contacto: cdiContacto.value, telefono: cdiTelefono.value, cluster_id: parseInt(cdiCluster.value), facilitador_id: parseInt(cdiFacilitador.value) }]);
-      if (error) toast('❌ ' + error.message, 'error'); else { toast('✅ Guardado'); e.target.reset(); loadCDIs(); }
-    });
+  document.getElementById('cdiForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const { error } = await supabase.from('cdi').insert([{ nombre_iglesia: document.getElementById('cdiNombre').value, direccion: document.getElementById('cdiDireccion').value, ciudad: document.getElementById('cdiCiudad').value, contacto: document.getElementById('cdiContacto').value, telefono: document.getElementById('cdiTelefono').value, cluster_id: parseInt(document.getElementById('cdiCluster').value), facilitador_id: parseInt(document.getElementById('cdiFacilitador').value) }]);
+    if (error) toast('❌ ' + error.message, 'error'); else { toast('✅ Guardado'); e.target.reset(); loadCDIs(); }
+  });
 
-    document.getElementById('equipoForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      const { data: cdi } = await supabase.from('cdi').select('nombre_iglesia').eq('id', parseInt(equipoCDI.value)).single();
-      const suf = equipoSufijo.value.trim();
-      const nombre = suf ? `${cdi.nombre_iglesia} ${suf.toUpperCase()}` : cdi.nombre_iglesia;
-      const { error } = await supabase.from('equipos').insert([{ cdi_id: parseInt(equipoCDI.value), nombre_equipo: nombre, categoria: equipoCategoria.value, genero: equipoGenero.value, tipo_equipo: equipoTipo.value, sufijo: suf || null }]);
-      if (error) toast('❌ ' + error.message, 'error'); else { toast('✅ Guardado'); e.target.reset(); loadEquipos(); }
-    });
+  document.getElementById('equipoForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const cdiId = parseInt(document.getElementById('equipoCDI').value);
+    const { data: cdi } = await supabase.from('cdi').select('nombre_iglesia').eq('id', cdiId).single();
+    const suf = document.getElementById('equipoSufijo').value.trim();
+    const nombre = suf ? `${cdi.nombre_iglesia} ${suf.toUpperCase()}` : cdi.nombre_iglesia;
+    const { error } = await supabase.from('equipos').insert([{ cdi_id: cdiId, nombre_equipo: nombre, categoria: document.getElementById('equipoCategoria').value, genero: document.getElementById('equipoGenero').value, tipo_equipo: document.getElementById('equipoTipo').value, sufijo: suf || null }]);
+    if (error) toast('❌ ' + error.message, 'error'); else { toast('✅ Guardado'); e.target.reset(); loadEquipos(); }
+  });
 
-    document.getElementById('torneoForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      const clusters = Array.from(document.querySelectorAll('.cluster-check:checked')).map(c => c.value).join(',');
-      if (!clusters) { toast('⚠️ Selecciona al menos un cluster', 'warning'); return; }
-      const { error } = await supabase.from('torneos').insert([{ nombre: torneoNombre.value, tipo: torneoTipo.value, formato: torneoFormato.value, temporada: parseInt(torneoTemporada.value), fecha_inicio: torneoInicio.value, fecha_fin: torneoFin.value, zona: torneoZona.value, clusters_participantes: clusters }]);
-      if (error) toast('❌ ' + error.message, 'error'); else { toast('✅ Torneo creado'); e.target.reset(); loadTorneos(); }
-    });
+  document.getElementById('torneoForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const clusters = Array.from(document.querySelectorAll('.cluster-check:checked')).map(c => c.value).join(',');
+    if (!clusters) { toast('⚠️ Selecciona al menos un cluster', 'warning'); return; }
+    const { error } = await supabase.from('torneos').insert([{ nombre: document.getElementById('torneoNombre').value, tipo: document.getElementById('torneoTipo').value, formato: document.getElementById('torneoFormato').value, temporada: parseInt(document.getElementById('torneoTemporada').value), fecha_inicio: document.getElementById('torneoInicio').value, fecha_fin: document.getElementById('torneoFin').value, zona: document.getElementById('torneoZona').value, clusters_participantes: clusters }]);
+    if (error) toast('❌ ' + error.message, 'error'); else { toast('✅ Torneo creado'); e.target.reset(); loadTorneos(); }
+  });
 
-    // ============ MODAL ============
-    async function abrirModal(id, nombre) {
-      currentTorneoId = id;
-      document.getElementById('modalTitulo').textContent = '🏆 ' + nombre;
-      document.getElementById('torneoModal').classList.remove('hidden');
-      modalTab('cat');
-      await loadCategorias();
-    }
-    function cerrarModal() { document.getElementById('torneoModal').classList.add('hidden'); }
-    function modalTab(name) {
-      ['cat','ins','par','pos'].forEach(t => document.getElementById('mtab-'+t).classList.add('hidden'));
-      document.getElementById('mtab-'+name).classList.remove('hidden');
-      document.querySelectorAll('.modal-tab').forEach(b => { b.classList.remove('active','border-emerald-500','text-emerald-600'); b.classList.add('border-transparent','text-slate-600'); });
-      const btn = document.querySelector(`[data-mtab="${name}"]`);
-      btn.classList.add('active','border-emerald-500','text-emerald-600');
-      if (name === 'ins') loadInscripciones();
-      if (name === 'par') loadPartidos();
-      if (name === 'pos') loadPosiciones();
-    }
+  // ============ MODAL ============
+  async function abrirModal(id, nombre) {
+    currentTorneoId = id;
+    document.getElementById('modalTitulo').textContent = '🏆 ' + nombre;
+    document.getElementById('torneoModal').classList.remove('hidden');
+    modalTab('cat');
+    await loadCategorias();
+  }
+  function cerrarModal() { document.getElementById('torneoModal').classList.add('hidden'); }
+  function modalTab(name) {
+    ['cat','ins','par','pos'].forEach(t => document.getElementById('mtab-'+t).classList.add('hidden'));
+    document.getElementById('mtab-'+name).classList.remove('hidden');
+    document.querySelectorAll('.modal-tab').forEach(b => { b.classList.remove('active','border-emerald-500','text-emerald-600'); b.classList.add('border-transparent','text-slate-600'); });
+    const btn = document.querySelector(`[data-mtab="${name}"]`);
+    if (btn) { btn.classList.add('active','border-emerald-500','text-emerald-600'); btn.classList.remove('border-transparent','text-slate-600'); }
+    if (name === 'ins') loadInscripciones();
+    if (name === 'par') loadPartidos();
+    if (name === 'pos') loadPosiciones();
+  }
 
-    async function loadCategorias() {
-      const { data } = await supabase.from('torneo_categorias').select('*').eq('torneo_id', currentTorneoId);
-      document.getElementById('categoriasBody').innerHTML = data.map(c => `
-        <div class="flex justify-between items-center bg-slate-50 p-3 rounded-lg"><span class="text-sm"><strong>${c.categoria} ${c.genero}</strong> • Clasifican: ${c.clasifican} • ${c.formato_fase_grupos} • ${c.habilitada?'✅':'❌'}</span><button onclick="del('torneo_categorias',${c.id},loadCategorias)" class="text-red-600 text-sm">🗑️</button></div>
-      `).join('') || '<p class="text-slate-400 text-sm">Sin categorías. Agrega una arriba.</p>';
-    }
+  async function loadCategorias() {
+    const { data } = await supabase.from('torneo_categorias').select('*').eq('torneo_id', currentTorneoId);
+    document.getElementById('categoriasBody').innerHTML = data.map(c => `
+      <div class="flex justify-between items-center bg-slate-50 p-3 rounded-lg"><span class="text-sm"><strong>${c.categoria} ${c.genero}</strong> • Clasifican: ${c.clasifican} • ${c.formato_fase_grupos} • ${c.habilitada?'✅':'❌'}</span><button onclick="del('torneo_categorias',${c.id},loadCategorias)" class="text-red-600 text-sm">🗑️</button></div>
+    `).join('') || '<p class="text-slate-400 text-sm">Sin categorías.</p>';
+  }
 
-    document.getElementById('categoriaForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      const { error } = await supabase.from('torneo_categorias').insert([{ torneo_id: currentTorneoId, categoria: catCategoria.value, genero: catGenero.value, clasifican: parseInt(catClasifican.value), formato_fase_grupos: catFormato.value, habilitada: catHabilitada.checked }]);
-      if (error) toast('❌ ' + error.message, 'error'); else { toast('✅ Agregada'); e.target.reset(); catHabilitada.checked = true; loadCategorias(); }
-    });
+  document.getElementById('categoriaForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const { error } = await supabase.from('torneo_categorias').insert([{ torneo_id: currentTorneoId, categoria: document.getElementById('catCategoria').value, genero: document.getElementById('catGenero').value, clasifican: parseInt(document.getElementById('catClasifican').value), formato_fase_grupos: document.getElementById('catFormato').value, habilitada: document.getElementById('catHabilitada').checked }]);
+    if (error) toast('❌ ' + error.message, 'error'); else { toast('✅ Agregada'); e.target.reset(); document.getElementById('catHabilitada').checked = true; loadCategorias(); }
+  });
 
-    async function loadInscripciones() {
-      const { data: insc } = await supabase.from('inscripciones').select('*, equipos(nombre_equipo)').eq('torneo_id', currentTorneoId);
-      document.getElementById('inscripcionesBody').innerHTML = insc.map(i => `
-        <div class="flex justify-between items-center bg-slate-50 p-3 rounded-lg"><span class="text-sm"><strong>${i.equipos?.nombre_equipo}</strong> • Grupo ${i.grupo} • ${i.estado}</span><button onclick="del('inscripciones',${i.id},loadInscripciones)" class="text-red-600 text-sm">🗑️</button></div>
-      `).join('') || '<p class="text-slate-400 text-sm">Sin equipos inscritos.</p>';
-      // Cargar equipos disponibles
-      const { data: torneo } = await supabase.from('torneos').select('clusters_participantes').eq('id', currentTorneoId).single();
-      const clusterIds = torneo.clusters_participantes.split(',').map(Number);
-      const { data: cats } = await supabase.from('torneo_categorias').select('categoria, genero').eq('torneo_id', currentTorneoId).eq('habilitada', true);
-      const { data: cdis } = await supabase.from('cdi').select('id, nombre_iglesia').in('cluster_id', clusterIds);
-      const cdiIds = cdis.map(c => c.id);
-      const { data: equipos } = await supabase.from('equipos').select('*').in('cdi_id', cdiIds);
-      const elegibles = equipos.filter(e => cats.some(c => c.categoria === e.categoria && c.genero === e.genero));
-      document.getElementById('inscripcionEquipo').innerHTML = '<option value="">Seleccionar equipo...</option>' + elegibles.map(e => `<option value="${e.id}">${e.nombre_equipo} (${e.categoria} ${e.genero})</option>`).join('');
-    }
+  async function loadInscripciones() {
+    const { data: insc } = await supabase.from('inscripciones').select('*, equipos(nombre_equipo)').eq('torneo_id', currentTorneoId);
+    document.getElementById('inscripcionesBody').innerHTML = insc.map(i => `
+      <div class="flex justify-between items-center bg-slate-50 p-3 rounded-lg"><span class="text-sm"><strong>${i.equipos?.nombre_equipo}</strong> • Grupo ${i.grupo} • ${i.estado}</span><button onclick="del('inscripciones',${i.id},loadInscripciones)" class="text-red-600 text-sm">🗑️</button></div>
+    `).join('') || '<p class="text-slate-400 text-sm">Sin equipos inscritos.</p>';
+    const { data: torneo } = await supabase.from('torneos').select('clusters_participantes').eq('id', currentTorneoId).single();
+    const clusterIds = torneo.clusters_participantes.split(',').map(Number);
+    const { data: cats } = await supabase.from('torneo_categorias').select('categoria, genero').eq('torneo_id', currentTorneoId).eq('habilitada', true);
+    const { data: cdis } = await supabase.from('cdi').select('id').in('cluster_id', clusterIds);
+    const cdiIds = cdis.map(c => c.id);
+    const { data: equipos } = await supabase.from('equipos').select('*').in('cdi_id', cdiIds);
+    const elegibles = equipos.filter(e => cats.some(c => c.categoria === e.categoria && c.genero === e.genero));
+    document.getElementById('inscripcionEquipo').innerHTML = '<option value="">Seleccionar equipo...</option>' + elegibles.map(e => `<option value="${e.id}">${e.nombre_equipo} (${e.categoria} ${e.genero})</option>`).join('');
+  }
 
-    document.getElementById('inscripcionForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      const { error } = await supabase.from('inscripciones').insert([{ torneo_id: currentTorneoId, equipo_id: parseInt(inscripcionEquipo.value), grupo: inscripcionGrupo.value }]);
-      if (error) toast('❌ ' + error.message, 'error'); else { toast('✅ Inscrito'); e.target.reset(); loadInscripciones(); }
-    });
+  document.getElementById('inscripcionForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const { error } = await supabase.from('inscripciones').insert([{ torneo_id: currentTorneoId, equipo_id: parseInt(document.getElementById('inscripcionEquipo').value), grupo: document.getElementById('inscripcionGrupo').value }]);
+    if (error) toast('❌ ' + error.message, 'error'); else { toast('✅ Inscrito'); e.target.reset(); loadInscripciones(); }
+  });
 
-    async function loadPartidos() {
-      const { data: insc } = await supabase.from('inscripciones').select('equipo_id, equipos(nombre_equipo)').eq('torneo_id', currentTorneoId);
-      const opts = insc.map(i => `<option value="${i.equipo_id}">${i.equipos?.nombre_equipo}</option>`).join('');
-      document.getElementById('partidoLocal').innerHTML = '<option value="">Local...</option>' + opts;
-      document.getElementById('partidoVisitante').innerHTML = '<option value="">Visitante...</option>' + opts;
-      const { data: parts } = await supabase.from('partidos').select('*, equipo_local:equipos!partidos_equipo_local_id_fkey(nombre_equipo), equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre_equipo)').eq('torneo_id', currentTorneoId);
-      document.getElementById('partidosBody').innerHTML = parts.map(p => `
-        <div class="bg-slate-50 p-3 rounded-lg flex justify-between items-center">
-          <div class="text-sm"><strong>${p.equipo_local?.nombre_equipo}</strong> ${p.jugado?`<span class="bg-emerald-600 text-white px-2 py-0.5 rounded">${p.goles_local}-${p.goles_visitante}</span>`:'<em>Pendiente</em>'} <strong>${p.equipo_visitante?.nombre_equipo}</strong> <span class="text-slate-500">• ${p.fase}${p.grupo?' G'+p.grupo:''} • ${p.fecha||''}</span></div>
-          <div class="flex gap-2">
-            ${!p.jugado?`<button onclick="marcar(${p.id})" class="bg-emerald-600 text-white px-2 py-1 rounded text-xs">✅ Marcar</button>`:`<button onclick="editarRes(${p.id},${p.goles_local},${p.goles_visitante})" class="bg-amber-500 text-white px-2 py-1 rounded text-xs">✏️ Editar</button>`}
-            <button onclick="del('partidos',${p.id},loadPartidos)" class="text-red-600 text-sm">🗑️</button>
-          </div>
+  async function loadPartidos() {
+    const { data: insc } = await supabase.from('inscripciones').select('equipo_id, equipos(nombre_equipo)').eq('torneo_id', currentTorneoId);
+    const opts = insc.map(i => `<option value="${i.equipo_id}">${i.equipos?.nombre_equipo}</option>`).join('');
+    document.getElementById('partidoLocal').innerHTML = '<option value="">Local...</option>' + opts;
+    document.getElementById('partidoVisitante').innerHTML = '<option value="">Visitante...</option>' + opts;
+    const { data: parts } = await supabase.from('partidos').select('*, equipo_local:equipos!partidos_equipo_local_id_fkey(nombre_equipo), equipo_visitante:equipos!partidos_equipo_visitante_id_fkey(nombre_equipo)').eq('torneo_id', currentTorneoId);
+    document.getElementById('partidosBody').innerHTML = parts.map(p => `
+      <div class="bg-slate-50 p-3 rounded-lg flex justify-between items-center">
+        <div class="text-sm"><strong>${p.equipo_local?.nombre_equipo}</strong> ${p.jugado?`<span class="bg-emerald-600 text-white px-2 py-0.5 rounded">${p.goles_local}-${p.goles_visitante}</span>`:'<em>Pendiente</em>'} <strong>${p.equipo_visitante?.nombre_equipo}</strong> <span class="text-slate-500">• ${p.fase}${p.grupo?' G'+p.grupo:''} • ${p.fecha||''}</span></div>
+        <div class="flex gap-2">
+          ${!p.jugado?`<button onclick="marcar(${p.id})" class="bg-emerald-600 text-white px-2 py-1 rounded text-xs">✅ Marcar</button>`:`<button onclick="editarRes(${p.id},${p.goles_local},${p.goles_visitante})" class="bg-amber-500 text-white px-2 py-1 rounded text-xs">✏️ Editar</button>`}
+          <button onclick="del('partidos',${p.id},loadPartidos)" class="text-red-600 text-sm">🗑️</button>
         </div>
-      `).join('') || '<p class="text-slate-400 text-sm">Sin partidos.</p>';
-    }
+      </div>
+    `).join('') || '<p class="text-slate-400 text-sm">Sin partidos.</p>';
+  }
 
-    document.getElementById('partidoForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      if (partidoLocal.value === partidoVisitante.value) { toast('⚠️ Equipos distintos', 'warning'); return; }
-      const { error } = await supabase.from('partidos').insert([{ torneo_id: currentTorneoId, fase: partidoFase.value, grupo: partidoGrupo.value||null, jornada: parseInt(partidoJornada.value)||1, fecha: partidoFecha.value, hora: partidoHora.value, equipo_local_id: parseInt(partidoLocal.value), equipo_visitante_id: parseInt(partidoVisitante.value) }]);
-      if (error) toast('❌ ' + error.message, 'error'); else { toast('✅ Partido creado'); e.target.reset(); loadPartidos(); }
-    });
+  document.getElementById('partidoForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const loc = parseInt(document.getElementById('partidoLocal').value);
+    const vis = parseInt(document.getElementById('partidoVisitante').value);
+    if (loc === vis) { toast('⚠️ Equipos distintos', 'warning'); return; }
+    const { error } = await supabase.from('partidos').insert([{ torneo_id: currentTorneoId, fase: document.getElementById('partidoFase').value, grupo: document.getElementById('partidoGrupo').value||null, jornada: parseInt(document.getElementById('partidoJornada').value)||1, fecha: document.getElementById('partidoFecha').value, hora: document.getElementById('partidoHora').value, equipo_local_id: loc, equipo_visitante_id: vis }]);
+    if (error) toast('❌ ' + error.message, 'error'); else { toast('✅ Partido creado'); e.target.reset(); loadPartidos(); }
+  });
 
-    async function marcar(id) {
-      const gl = prompt('Goles local:'); if (gl === null) return;
-      const gv = prompt('Goles visitante:'); if (gv === null) return;
-      const obs = prompt('Observaciones (opcional):') || '';
-      await supabase.from('partidos').update({ goles_local: parseInt(gl)||0, goles_visitante: parseInt(gv)||0, observaciones: obs, jugado: true }).eq('id', id);
-      toast('✅ Resultado guardado'); loadPartidos();
-    }
+  async function marcar(id) {
+    const gl = prompt('Goles local:'); if (gl === null) return;
+    const gv = prompt('Goles visitante:'); if (gv === null) return;
+    const obs = prompt('Observaciones (opcional):') || '';
+    await supabase.from('partidos').update({ goles_local: parseInt(gl)||0, goles_visitante: parseInt(gv)||0, observaciones: obs, jugado: true }).eq('id', id);
+    toast('✅ Resultado guardado'); loadPartidos();
+  }
 
-    async function editarRes(id, gl, gv) {
-      const ngl = prompt('Goles local:', gl); if (ngl === null) return;
-      const ngv = prompt('Goles visitante:', gv); if (ngv === null) return;
-      await supabase.from('partidos').update({ goles_local: parseInt(ngl)||0, goles_visitante: parseInt(ngv)||0 }).eq('id', id);
-      toast('✅ Actualizado'); loadPartidos();
-    }
+  async function editarRes(id, gl, gv) {
+    const ngl = prompt('Goles local:', gl); if (ngl === null) return;
+    const ngv = prompt('Goles visitante:', gv); if (ngv === null) return;
+    await supabase.from('partidos').update({ goles_local: parseInt(ngl)||0, goles_visitante: parseInt(ngv)||0 }).eq('id', id);
+    toast('✅ Actualizado'); loadPartidos();
+  }
 
-    async function loadPosiciones() {
-      const { data, error } = await supabase.rpc('get_posiciones', { p_torneo_id: currentTorneoId });
-      if (error) { toast('❌ ' + error.message, 'error'); return; }
-      const grupos = {};
-      data.forEach(p => { const k = `${p.categoria} ${p.genero} - Grupo ${p.grupo}`; if(!grupos[k]) grupos[k]=[]; grupos[k].push(p); });
-      document.getElementById('posicionesBody').innerHTML = Object.entries(grupos).map(([k, rows]) => `
-        <div class="mb-4"><h4 class="font-bold text-slate-700 mb-2">${k}</h4>
-        <table class="w-full text-sm bg-white rounded-lg overflow-hidden"><thead class="bg-slate-100"><tr><th class="px-2 py-1">#</th><th class="px-2 py-1 text-left">Equipo</th><th class="px-2 py-1">PJ</th><th class="px-2 py-1">PG</th><th class="px-2 py-1">PE</th><th class="px-2 py-1">PP</th><th class="px-2 py-1">GF</th><th class="px-2 py-1">GC</th><th class="px-2 py-1">DG</th><th class="px-2 py-1">Pts</th><th class="px-2 py-1">Clas</th></tr></thead>
-        <tbody>${rows.map(r => `<tr class="${r.clasifica?'bg-emerald-50':''}"><td class="px-2 py-1 text-center font-bold">${r.posicion}</td><td class="px-2 py-1">${r.nombre_equipo}</td><td class="px-2 py-1 text-center">${r.pj}</td><td class="px-2 py-1 text-center">${r.pg}</td><td class="px-2 py-1 text-center">${r.pe}</td><td class="px-2 py-1 text-center">${r.pp}</td><td class="px-2 py-1 text-center">${r.gf}</td><td class="px-2 py-1 text-center">${r.gc}</td><td class="px-2 py-1 text-center">${r.dg}</td><td class="px-2 py-1 text-center font-bold">${r.puntos}</td><td class="px-2 py-1 text-center">${r.clasifica?'✅':'❌'}</td></tr>`).join('')}</tbody></table></div>
-      `).join('') || '<p class="text-slate-400 text-sm">Sin datos. Marca algunos partidos primero.</p>';
-    }
+  async function loadPosiciones() {
+    const { data, error } = await supabase.rpc('get_posiciones', { p_torneo_id: currentTorneoId });
+    if (error) { toast('❌ ' + error.message, 'error'); return; }
+    const grupos = {};
+    data.forEach(p => { const k = `${p.categoria} ${p.genero} - Grupo ${p.grupo}`; if(!grupos[k]) grupos[k]=[]; grupos[k].push(p); });
+    document.getElementById('posicionesBody').innerHTML = Object.entries(grupos).map(([k, rows]) => `
+      <div class="mb-4"><h4 class="font-bold text-slate-700 mb-2">${k}</h4>
+      <table class="w-full text-sm bg-white rounded-lg overflow-hidden"><thead class="bg-slate-100"><tr><th class="px-2 py-1">#</th><th class="px-2 py-1 text-left">Equipo</th><th class="px-2 py-1">PJ</th><th class="px-2 py-1">PG</th><th class="px-2 py-1">PE</th><th class="px-2 py-1">PP</th><th class="px-2 py-1">GF</th><th class="px-2 py-1">GC</th><th class="px-2 py-1">DG</th><th class="px-2 py-1">Pts</th><th class="px-2 py-1">Clas</th></tr></thead>
+      <tbody>${rows.map(r => `<tr class="${r.clasifica?'bg-emerald-50':''}"><td class="px-2 py-1 text-center font-bold">${r.posicion}</td><td class="px-2 py-1">${r.nombre_equipo}</td><td class="px-2 py-1 text-center">${r.pj}</td><td class="px-2 py-1 text-center">${r.pg}</td><td class="px-2 py-1 text-center">${r.pe}</td><td class="px-2 py-1 text-center">${r.pp}</td><td class="px-2 py-1 text-center">${r.gf}</td><td class="px-2 py-1 text-center">${r.gc}</td><td class="px-2 py-1 text-center">${r.dg}</td><td class="px-2 py-1 text-center font-bold">${r.puntos}</td><td class="px-2 py-1 text-center">${r.clasifica?'✅':'❌'}</td></tr>`).join('')}</tbody></table></div>
+    `).join('') || '<p class="text-slate-400 text-sm">Sin datos. Marca partidos primero.</p>';
+  }
 
-    // Iniciar
-    checkSession();
-  </script>
+  // ============ EXPOSAR FUNCIONES AL WINDOW (para los onclick inline) ============
+  window.loginWithGoogle = loginWithGoogle;
+  window.logout = logout;
+  window.showTab = showTab;
+  window.del = del;
+  window.abrirModal = abrirModal;
+  window.cerrarModal = cerrarModal;
+  window.modalTab = modalTab;
+  window.marcar = marcar;
+  window.editarRes = editarRes;
+
+  // ============ INICIAR ============
+  checkSession();
+</script>
 </body>
 </html>
