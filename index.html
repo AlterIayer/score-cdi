@@ -292,27 +292,63 @@
   }
 
   async function checkSession() {
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { showLogin(); return; }
-      currentUser = session.user;
-      const { data: perfil, error } = await supabase.from('perfiles').select('*').eq('id', currentUser.id).single();
-      if (error || !perfil || !perfil.activo) {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) { showLogin(); return; }
+    currentUser = session.user;
+    
+    // Buscar perfil existente
+    const { data: perfil, error } = await supabase
+      .from('perfiles')
+      .select('*')
+      .eq('id', currentUser.id)
+      .single();
+    
+    // Si no existe, crearlo automáticamente (primer acceso)
+    if (error || !perfil) {
+      const nuevoPerfil = {
+        id: currentUser.id,
+        email: currentUser.email,
+        nombre: currentUser.user_metadata?.full_name || currentUser.user_metadata?.name || currentUser.email.split('@')[0],
+        rol: 'Admin', // El primero que entra es admin. Después puedes cambiarlo manualmente.
+        activo: true
+      };
+      const { error: insertError } = await supabase.from('perfiles').insert([nuevoPerfil]);
+      if (insertError) {
         const el = document.getElementById('loginError');
-        el.textContent = '⚠️ Tu cuenta no está autorizada. Contacta al admin.';
+        el.textContent = '⚠️ Error al crear perfil: ' + insertError.message;
         el.classList.remove('hidden');
         showLogin();
         return;
       }
-      document.getElementById('userEmail').textContent = perfil.email;
-      document.getElementById('userRol').textContent = perfil.rol;
+      // Recargar el perfil recién creado
+      const { data: perfilNuevo } = await supabase.from('perfiles').select('*').eq('id', currentUser.id).single();
+      document.getElementById('userEmail').textContent = perfilNuevo.email;
+      document.getElementById('userRol').textContent = perfilNuevo.rol;
       showApp();
       loadAll();
-    } catch (err) {
-      console.error('Error en checkSession:', err);
-      showLogin();
+      return;
     }
+    
+    // Si existe pero no está activo
+    if (!perfil.activo) {
+      const el = document.getElementById('loginError');
+      el.textContent = '⚠️ Tu cuenta no está autorizada. Contacta al admin.';
+      el.classList.remove('hidden');
+      showLogin();
+      return;
+    }
+    
+    // Perfil válido
+    document.getElementById('userEmail').textContent = perfil.email;
+    document.getElementById('userRol').textContent = perfil.rol;
+    showApp();
+    loadAll();
+  } catch (err) {
+    console.error('Error en checkSession:', err);
+    showLogin();
   }
+}
 
   supabase.auth.onAuthStateChange((event, session) => {
     if (session) checkSession(); else showLogin();
