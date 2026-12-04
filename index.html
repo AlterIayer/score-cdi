@@ -605,50 +605,77 @@
   window.editarRes = editarRes;
 
     // ============ FASE FINAL ============
-  async function loadFaseFinal() {
-    const container = document.getElementById('faseFinalBody');
-    container.innerHTML = '<p class="text-slate-400 text-sm">Cargando clasificados...</p>';
-    
-    // Traer todos los clasificados del torneo actual
-    const { data, error } = await supabase.rpc('get_posiciones', { p_torneo_id: currentTorneoId });
-    if (error) { container.innerHTML = '<p class="text-red-500">Error: ' + error.message + '</p>'; return; }
-    
-    const clasificados = data.filter(p => p.clasifica === true);
-    
-    if (clasificados.length === 0) {
-      container.innerHTML = '<p class="text-slate-400 text-sm">Aún no hay equipos clasificados. Revisa la tabla de posiciones.</p>';
-      return;
-    }
-
-    // Agrupar por Categoría y Género
-    const grupos = {};
-    clasificados.forEach(p => {
-      const key = `${p.categoria} ${p.genero}`;
-      if (!grupos[key]) grupos[key] = [];
-      grupos[key].push(p);
-    });
-
-    let html = '';
-    for (const [key, equipos] of Object.entries(grupos)) {
-      html += `
-        <div class="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
-          <div class="flex justify-between items-center mb-3">
-            <h4 class="font-bold text-slate-800">${key} <span class="text-sm font-normal text-slate-500">(${equipos.length} clasificados)</span></h4>
-            <button onclick="sortearLlaves('${key.split(' ')[0]}', '${key.split(' ')[1]}')" class="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded text-xs font-medium transition">🎲 Sortear Llaves</button>
-          </div>
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
-            ${equipos.map(e => `
-              <div class="bg-slate-50 p-2 rounded text-sm flex items-center gap-2">
-                <span class="bg-emerald-500 text-white w-5 h-5 flex items-center justify-center rounded-full text-xs font-bold">${e.posicion}</span>
-                <span class="font-medium truncate">${e.nombre_equipo}</span>
-              </div>
-            `).join('')}
-          </div>
-        </div>
-      `;
-    }
-    container.innerHTML = html;
+ async function loadFaseFinal() {
+  const container = document.getElementById('faseFinalBody');
+  container.innerHTML = '<p class="text-slate-400 text-sm">Cargando clasificados...</p>';
+  
+  console.log('🔍 Iniciando carga de Fase Final para torneo:', currentTorneoId);
+  
+  const { data, error } = await supabase.rpc('get_posiciones', { p_torneo_id: currentTorneoId });
+  
+  console.log('📊 Resultado de get_posiciones:', { data, error });
+  
+  if (error) { 
+    container.innerHTML = '<p class="text-red-500">Error: ' + error.message + '</p>'; 
+    return; 
   }
+  
+  if (!data || data.length === 0) {
+    container.innerHTML = '<p class="text-slate-400 text-sm">No hay datos de posiciones. Marca algunos partidos primero.</p>';
+    return;
+  }
+  
+  console.log('📋 Total de registros:', data.length);
+  console.log('🔎 Primer registro:', data[0]);
+  
+  // FILTRO ROBUSTO: manejar boolean, string "true", "t", 1, etc.
+  const clasificados = data.filter(p => {
+    const val = p.clasifica;
+    const esClasificado = val === true || val === 'true' || val === 't' || val === 1;
+    console.log(`  - ${p.nombre_equipo}: clasifica = ${val} (tipo: ${typeof val}) → ${esClasificado ? '✅' : '❌'}`);
+    return esClasificado;
+  });
+  
+  console.log('✅ Equipos clasificados encontrados:', clasificados.length);
+  
+  if (clasificados.length === 0) {
+    container.innerHTML = '<p class="text-amber-600 text-sm">⚠️ Hay posiciones pero ningún equipo clasificó. Revisa la configuración de categorías.</p>';
+    return;
+  }
+
+  // Agrupar por Categoría y Género
+  const grupos = {};
+  clasificados.forEach(p => {
+    const key = `${p.categoria} ${p.genero}`;
+    if (!grupos[key]) grupos[key] = [];
+    grupos[key].push(p);
+  });
+
+  console.log('📦 Grupos formados:', Object.keys(grupos));
+
+  let html = '';
+  for (const [key, equipos] of Object.entries(grupos)) {
+    html += `
+      <div class="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
+        <div class="flex justify-between items-center mb-3">
+          <h4 class="font-bold text-slate-800">${key} <span class="text-sm font-normal text-slate-500">(${equipos.length} clasificados)</span></h4>
+          <button onclick="sortearLlaves('${key.split(' ')[0]}', '${key.split(' ')[1]}')" class="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded text-xs font-medium transition">🎲 Sortear Llaves</button>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+          ${equipos.map(e => `
+            <div class="bg-slate-50 p-2 rounded text-sm flex items-center gap-2">
+              <span class="bg-emerald-500 text-white w-5 h-5 flex items-center justify-center rounded-full text-xs font-bold">${e.posicion}</span>
+              <span class="font-medium truncate">${e.nombre_equipo}</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+  
+  container.innerHTML = html;
+  console.log('✅ HTML renderizado. Contenido:', html.substring(0, 100));
+}
 
   async function sortearLlaves(categoria, genero) {
     if (!confirm(`¿Seguro que deseas sortear las llaves para ${categoria} ${genero}? Se crearán los partidos automáticamente.`)) return;
