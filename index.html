@@ -494,17 +494,43 @@
   }
   function cerrarModal() { document.getElementById('torneoModal').classList.add('hidden'); }
     function modalTab(name) {
-    ['cat','ins','par','pos','fin'].forEach(t => document.getElementById('mtab-'+t).classList.add('hidden'));
-    document.getElementById('mtab-'+name).classList.remove('hidden');
-    document.querySelectorAll('.modal-tab').forEach(b => { b.classList.remove('active','border-emerald-500','text-emerald-600'); b.classList.add('border-transparent','text-slate-600'); });
-    const btn = document.querySelector(`[data-mtab="${name}"]`);
-    if (btn) { btn.classList.add('active','border-emerald-500','text-emerald-600'); btn.classList.remove('border-transparent','text-slate-600'); }
-    
-    if (name === 'ins') loadInscripciones();
-    if (name === 'par') loadPartidos();
-    if (name === 'pos') loadPosiciones();
-    if (name === 'fin') loadFaseFinal(); // <-- NUEVO
+  console.log('🔄 Cambiando a pestaña:', name);
+  
+  // Ocultar todas las pestañas
+  ['cat','ins','par','pos','fin'].forEach(t => {
+    const el = document.getElementById('mtab-'+t);
+    if (el) {
+      el.classList.add('hidden');
+      console.log(`  - Ocultando mtab-${t}`);
+    }
+  });
+  
+  // Mostrar la pestaña seleccionada
+  const target = document.getElementById('mtab-'+name);
+  if (target) {
+    target.classList.remove('hidden');
+    console.log(`  - Mostrando mtab-${name}`);
+  } else {
+    console.error(`  ❌ No existe mtab-${name}`);
   }
+  
+  // Actualizar botones
+  document.querySelectorAll('.modal-tab').forEach(b => { 
+    b.classList.remove('active','border-emerald-500','text-emerald-600'); 
+    b.classList.add('border-transparent','text-slate-600'); 
+  });
+  const btn = document.querySelector(`[data-mtab="${name}"]`);
+  if (btn) { 
+    btn.classList.add('active','border-emerald-500','text-emerald-600'); 
+    btn.classList.remove('border-transparent','text-slate-600'); 
+  }
+  
+  // Cargar datos según la pestaña
+  if (name === 'ins') loadInscripciones();
+  if (name === 'par') loadPartidos();
+  if (name === 'pos') loadPosiciones();
+  if (name === 'fin') loadFaseFinal();
+}
 
   async function loadCategorias() {
     const { data } = await supabase.from('torneo_categorias').select('*').eq('torneo_id', currentTorneoId);
