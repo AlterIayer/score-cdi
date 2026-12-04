@@ -191,6 +191,7 @@
             <button onclick="modalTab('ins')" class="modal-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-600" data-mtab="ins">📝 Inscribir</button>
             <button onclick="modalTab('par')" class="modal-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-600" data-mtab="par">⚽ Partidos</button>
             <button onclick="modalTab('pos')" class="modal-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-600" data-mtab="pos">🏆 Posiciones</button>
+            <button onclick="modalTab('fin')" class="modal-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-600" data-mtab="fin">🎲 Fase Final</button>
           </div>
 
           <!-- Categorías -->
@@ -204,6 +205,15 @@
               <button type="submit" class="bg-emerald-600 text-white rounded-lg px-3 py-2 text-sm">➕ Agregar</button>
             </form>
             <div id="categoriasBody" class="space-y-2"></div>
+            <!-- Fase Final -->
+            <div id="mtab-fin" class="hidden">
+              <div class="bg-blue-50 border-l-4 border-blue-500 p-4 mb-4">
+                <p class="text-sm text-blue-700">Aquí puedes ver qué equipos clasificaron y generar el sorteo aleatorio para Cuartos de Final, Semifinales o Final.</p>
+              </div>
+              <div id="faseFinalBody" class="space-y-4">
+                <!-- Aquí se cargarán las tarjetas de sorteo -->
+              </div>
+            </div>
           </div>
 
           <!-- Inscripciones -->
@@ -483,15 +493,17 @@
     await loadCategorias();
   }
   function cerrarModal() { document.getElementById('torneoModal').classList.add('hidden'); }
-  function modalTab(name) {
-    ['cat','ins','par','pos'].forEach(t => document.getElementById('mtab-'+t).classList.add('hidden'));
+    function modalTab(name) {
+    ['cat','ins','par','pos','fin'].forEach(t => document.getElementById('mtab-'+t).classList.add('hidden'));
     document.getElementById('mtab-'+name).classList.remove('hidden');
     document.querySelectorAll('.modal-tab').forEach(b => { b.classList.remove('active','border-emerald-500','text-emerald-600'); b.classList.add('border-transparent','text-slate-600'); });
     const btn = document.querySelector(`[data-mtab="${name}"]`);
     if (btn) { btn.classList.add('active','border-emerald-500','text-emerald-600'); btn.classList.remove('border-transparent','text-slate-600'); }
+    
     if (name === 'ins') loadInscripciones();
     if (name === 'par') loadPartidos();
     if (name === 'pos') loadPosiciones();
+    if (name === 'fin') loadFaseFinal(); // <-- NUEVO
   }
 
   async function loadCategorias() {
@@ -591,6 +603,105 @@
   window.modalTab = modalTab;
   window.marcar = marcar;
   window.editarRes = editarRes;
+
+    // ============ FASE FINAL ============
+  async function loadFaseFinal() {
+    const container = document.getElementById('faseFinalBody');
+    container.innerHTML = '<p class="text-slate-400 text-sm">Cargando clasificados...</p>';
+    
+    // Traer todos los clasificados del torneo actual
+    const { data, error } = await supabase.rpc('get_posiciones', { p_torneo_id: currentTorneoId });
+    if (error) { container.innerHTML = '<p class="text-red-500">Error: ' + error.message + '</p>'; return; }
+    
+    const clasificados = data.filter(p => p.clasifica === true);
+    
+    if (clasificados.length === 0) {
+      container.innerHTML = '<p class="text-slate-400 text-sm">Aún no hay equipos clasificados. Revisa la tabla de posiciones.</p>';
+      return;
+    }
+
+    // Agrupar por Categoría y Género
+    const grupos = {};
+    clasificados.forEach(p => {
+      const key = `${p.categoria} ${p.genero}`;
+      if (!grupos[key]) grupos[key] = [];
+      grupos[key].push(p);
+    });
+
+    let html = '';
+    for (const [key, equipos] of Object.entries(grupos)) {
+      html += `
+        <div class="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
+          <div class="flex justify-between items-center mb-3">
+            <h4 class="font-bold text-slate-800">${key} <span class="text-sm font-normal text-slate-500">(${equipos.length} clasificados)</span></h4>
+            <button onclick="sortearLlaves('${key.split(' ')[0]}', '${key.split(' ')[1]}')" class="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded text-xs font-medium transition">🎲 Sortear Llaves</button>
+          </div>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+            ${equipos.map(e => `
+              <div class="bg-slate-50 p-2 rounded text-sm flex items-center gap-2">
+                <span class="bg-emerald-500 text-white w-5 h-5 flex items-center justify-center rounded-full text-xs font-bold">${e.posicion}</span>
+                <span class="font-medium truncate">${e.nombre_equipo}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+    container.innerHTML = html;
+  }
+
+  async function sortearLlaves(categoria, genero) {
+    if (!confirm(`¿Seguro que deseas sortear las llaves para ${categoria} ${genero}? Se crearán los partidos automáticamente.`)) return;
+
+    // 1. Obtener clasificados
+    const { data } = await supabase.rpc('get_posiciones', { p_torneo_id: currentTorneoId });
+    const clasificados = data.filter(p => p.clasifica && p.categoria === categoria && p.genero === genero);
+
+    if (clasificados.length < 2) { toast('Se necesitan al menos 2 equipos', 'warning'); return; }
+
+    // 2. Mezclar aleatoriamente (Algoritmo Fisher-Yates)
+    for (let i = clasificados.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [clasificados[i], clasificados[j]] = [clasificados[j], clasificados[i]];
+    }
+
+    // 3. Determinar fase
+    let fase = 'Cuartos';
+    if (clasificados.length <= 4) fase = 'Semis';
+    if (clasificados.length <= 2) fase = 'Final';
+
+    let partidosCreados = 0;
+    let byeMessage = '';
+
+    // 4. Crear partidos en pares
+    for (let i = 0; i < clasificados.length; i += 2) {
+      const local = clasificados[i];
+      const visitante = clasificados[i+1];
+
+      if (visitante) {
+        const { error } = await supabase.from('partidos').insert([{
+          torneo_id: currentTorneoId,
+          fase: fase,
+          grupo: null,
+          jornada: 1,
+          equipo_local_id: local.equipo_id,
+          equipo_visitante_id: visitante.equipo_id,
+          jugado: false
+        }]);
+        if (!error) partidosCreados++;
+      } else {
+        // Caso impar: el último equipo pasa directo (BYE)
+        byeMessage = `⚠️ El equipo <strong>${local.nombre_equipo}</strong> avanza directo a la Final por sorteo.`;
+      }
+    }
+
+    if (partidosCreados > 0) toast(`✅ Se crearon ${partidosCreados} partidos de ${fase}.`);
+    if (byeMessage) toast(byeMessage, 'warning');
+    
+    // Recargar la vista y llevar al usuario a la pestaña de partidos para ver el resultado
+    loadFaseFinal();
+    setTimeout(() => modalTab('par'), 1500);
+  }
 
   // ============ INICIAR ============
   checkSession();
