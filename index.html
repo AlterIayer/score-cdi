@@ -263,7 +263,6 @@
       throw new Error('La librería de Supabase NO se cargó. Revisa tu conexión o desactiva bloqueadores de anuncios.');
     }
     supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-    console.log('✅ Supabase inicializado correctamente');
   } catch (err) {
     console.error('❌ Error fatal al cargar Supabase:', err);
     document.getElementById('loginError').textContent = '⚠️ ' + err.message;
@@ -308,20 +307,18 @@
     if (!session) { showLogin(); return; }
     currentUser = session.user;
     
-    // Buscar perfil existente
     const { data: perfil, error } = await supabase
       .from('perfiles')
       .select('*')
       .eq('id', currentUser.id)
       .single();
     
-    // Si no existe, crearlo automáticamente (primer acceso)
     if (error || !perfil) {
       const nuevoPerfil = {
         id: currentUser.id,
         email: currentUser.email,
         nombre: currentUser.user_metadata?.full_name || currentUser.user_metadata?.name || currentUser.email.split('@')[0],
-        rol: 'Admin', // El primero que entra es admin. Después puedes cambiarlo manualmente.
+        rol: 'Admin',
         activo: true
       };
       const { error: insertError } = await supabase.from('perfiles').insert([nuevoPerfil]);
@@ -332,7 +329,6 @@
         showLogin();
         return;
       }
-      // Recargar el perfil recién creado
       const { data: perfilNuevo } = await supabase.from('perfiles').select('*').eq('id', currentUser.id).single();
       document.getElementById('userEmail').textContent = perfilNuevo.email;
       document.getElementById('userRol').textContent = perfilNuevo.rol;
@@ -341,7 +337,6 @@
       return;
     }
     
-    // Si existe pero no está activo
     if (!perfil.activo) {
       const el = document.getElementById('loginError');
       el.textContent = '⚠️ Tu cuenta no está autorizada. Contacta al admin.';
@@ -350,13 +345,11 @@
       return;
     }
     
-    // Perfil válido
     document.getElementById('userEmail').textContent = perfil.email;
     document.getElementById('userRol').textContent = perfil.rol;
     showApp();
     loadAll();
   } catch (err) {
-    console.error('Error en checkSession:', err);
     showLogin();
   }
 }
@@ -495,27 +488,14 @@
   }
   function cerrarModal() { document.getElementById('torneoModal').classList.add('hidden'); }
     function modalTab(name) {
-  console.log('🔄 Cambiando a pestaña:', name);
-  
-  // Ocultar todas las pestañas
   ['cat','ins','par','pos','fin'].forEach(t => {
     const el = document.getElementById('mtab-'+t);
-    if (el) {
-      el.classList.add('hidden');
-      console.log(`  - Ocultando mtab-${t}`);
-    }
+    if (el) el.classList.add('hidden');
   });
   
-  // Mostrar la pestaña seleccionada
   const target = document.getElementById('mtab-'+name);
-  if (target) {
-    target.classList.remove('hidden');
-    console.log(`  - Mostrando mtab-${name}`);
-  } else {
-    console.error(`  ❌ No existe mtab-${name}`);
-  }
+  if (target) target.classList.remove('hidden');
   
-  // Actualizar botones
   document.querySelectorAll('.modal-tab').forEach(b => { 
     b.classList.remove('active','border-emerald-500','text-emerald-600'); 
     b.classList.add('border-transparent','text-slate-600'); 
@@ -526,7 +506,6 @@
     btn.classList.remove('border-transparent','text-slate-600'); 
   }
   
-  // Cargar datos según la pestaña
   if (name === 'ins') loadInscripciones();
   if (name === 'par') loadPartidos();
   if (name === 'pos') loadPosiciones();
@@ -633,15 +612,11 @@
   window.sortearLlaves = sortearLlaves;
 
     // ============ FASE FINAL ============
- async function loadFaseFinal() {
+  async function loadFaseFinal() {
   const container = document.getElementById('faseFinalBody');
   container.innerHTML = '<p class="text-slate-400 text-sm">Cargando clasificados...</p>';
   
-  console.log('🔍 Iniciando carga de Fase Final para torneo:', currentTorneoId);
-  
   const { data, error } = await supabase.rpc('get_posiciones', { p_torneo_id: currentTorneoId });
-  
-  console.log('📊 Resultado de get_posiciones:', { data, error });
   
   if (error) { 
     container.innerHTML = '<p class="text-red-500">Error: ' + error.message + '</p>'; 
@@ -653,33 +628,22 @@
     return;
   }
   
-  console.log('📋 Total de registros:', data.length);
-  console.log('🔎 Primer registro:', data[0]);
-  
-  // FILTRO ROBUSTO: manejar boolean, string "true", "t", 1, etc.
   const clasificados = data.filter(p => {
     const val = p.clasifica;
-    const esClasificado = val === true || val === 'true' || val === 't' || val === 1;
-    console.log(`  - ${p.nombre_equipo}: clasifica = ${val} (tipo: ${typeof val}) → ${esClasificado ? '✅' : '❌'}`);
-    return esClasificado;
+    return val === true || val === 'true' || val === 't' || val === 1;
   });
-  
-  console.log('✅ Equipos clasificados encontrados:', clasificados.length);
   
   if (clasificados.length === 0) {
     container.innerHTML = '<p class="text-amber-600 text-sm">⚠️ Hay posiciones pero ningún equipo clasificó. Revisa la configuración de categorías.</p>';
     return;
   }
 
-  // Agrupar por Categoría y Género
   const grupos = {};
   clasificados.forEach(p => {
     const key = `${p.categoria} ${p.genero}`;
     if (!grupos[key]) grupos[key] = [];
     grupos[key].push(p);
   });
-
-  console.log('📦 Grupos formados:', Object.keys(grupos));
 
   let html = '';
   for (const [key, equipos] of Object.entries(grupos)) {
@@ -700,9 +664,7 @@
       </div>
     `;
   }
-  
   container.innerHTML = html;
-  console.log('✅ HTML renderizado. Contenido:', html.substring(0, 100));
 }
 
   async function sortearLlaves(categoria, genero) {
